@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { supabase } from '../../supabaseClient';
 
 export default function SubmissionForm() {
   const [formData, setFormData] = useState({
@@ -8,7 +7,10 @@ export default function SubmissionForm() {
     subject: '',
     comments: '',
     phone: '',
+    website: '', // honeypot: hidden from people, bots fill it in
   });
+  // When the form was shown; the API drops submissions sent too fast to be human
+  const [startedAt, setStartedAt] = useState(() => Date.now());
 
   const [error, setError] = useState('');
   const [isFadingOut, setIsFadingOut] = useState(false); // to trigger fadeOut on form
@@ -32,19 +34,23 @@ export default function SubmissionForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    const { error } = await supabase.from('submissions').insert([formData]);
 
-    if (error) {
-      setError('Something went wrong. Please try again.');
-      console.error(error);
-    } else {
-      setIsFadingOut(true);
-
-      await fetch('/api/send-email', {
+    let ok = false;
+    try {
+      const res = await fetch('/api/send-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, startedAt }),
       });
+      ok = res.ok;
+    } catch (err) {
+      console.error(err);
+    }
+
+    if (!ok) {
+      setError('Something went wrong. Please try again.');
+    } else {
+      setIsFadingOut(true);
 
       // Wait for fadeOut animation to finish before showing thank you
       setTimeout(() => {
@@ -53,10 +59,12 @@ export default function SubmissionForm() {
         setFormData({
           name: '',
           email: '',
+          subject: '',
           comments: '',
-          appointment_date: '',
           phone: '',
+          website: '',
         });
+        setStartedAt(Date.now());
       }, 500); // match animation duration
     }
   };
@@ -75,6 +83,17 @@ export default function SubmissionForm() {
           <h2 className="text-start font-spartan text-[25px] text-[#D6D6D6]">
             Schedule an Appointment
           </h2>
+
+          {/* Honeypot: off-screen and skipped by keyboard/screen readers */}
+          <input
+            name="website"
+            value={formData.website}
+            onChange={handleChange}
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="absolute left-[-9999px] h-0 w-0 opacity-0"
+          />
 
           <input
             name="name"
